@@ -1,0 +1,5 @@
+package com.example.doigtdor.entity;
+
+public class Review {
+
+}

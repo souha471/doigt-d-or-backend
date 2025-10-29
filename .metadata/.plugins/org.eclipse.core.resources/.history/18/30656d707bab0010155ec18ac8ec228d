@@ -1,0 +1,127 @@
+package com.example.doigtdor.controller;
+
+import com.example.doigtdor.entity.Rating;
+import com.example.doigtdor.service.RatingService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+@RestController
+@RequestMapping("/api/ratings")
+@CrossOrigin(origins = "http://localhost:4200")
+public class RatingController {
+
+    @Autowired
+    private RatingService ratingService;
+
+    // DTO pour la création/mise à jour des évaluations
+    public static class RatingRequest {
+        private Long userId;
+        private Long recipeId;
+        private Integer stars;
+        private String comment;
+
+        // Getters et Setters
+        public Long getUserId() { return userId; }
+        public void setUserId(Long userId) { this.userId = userId; }
+        
+        public Long getRecipeId() { return recipeId; }
+        public void setRecipeId(Long recipeId) { this.recipeId = recipeId; }
+        
+        public Integer getStars() { return stars; }
+        public void setStars(Integer stars) { this.stars = stars; }
+        
+        public String getComment() { return comment; }
+        public void setComment(String comment) { this.comment = comment; }
+    }
+
+    @GetMapping("/recipe/{recipeId}")
+    public List<Rating> getRatingsByRecipe(@PathVariable Long recipeId) {
+        return ratingService.getRatingsByRecipe(recipeId);
+    }
+
+    @GetMapping("/user/{userId}")
+    public List<Rating> getRatingsByUser(@PathVariable Long userId) {
+        return ratingService.getRatingsByUser(userId);
+    }
+
+    @GetMapping("/user/{userId}/recipe/{recipeId}")
+    public ResponseEntity<?> getUserRatingForRecipe(@PathVariable Long userId, @PathVariable Long recipeId) {
+        Optional<Rating> rating = ratingService.getUserRatingForRecipe(userId, recipeId);
+        if (rating.isPresent()) {
+            return ResponseEntity.ok(rating.get());
+        } else {
+            Map<String, Object> response = new HashMap<>();
+            response.put("exists", false);
+            response.put("message", "Aucune évaluation trouvée");
+            return ResponseEntity.ok(response);
+        }
+    }
+
+    @PostMapping
+    public ResponseEntity<?> createRating(@RequestBody RatingRequest ratingRequest) {
+        try {
+            // Validation des données
+            if (ratingRequest.getUserId() == null) {
+                return ResponseEntity.badRequest().body(createErrorResponse("User ID est requis"));
+            }
+            if (ratingRequest.getRecipeId() == null) {
+                return ResponseEntity.badRequest().body(createErrorResponse("Recipe ID est requis"));
+            }
+            if (ratingRequest.getStars() == null || ratingRequest.getStars() < 0 || ratingRequest.getStars() > 5) {
+                return ResponseEntity.badRequest().body(createErrorResponse("La note doit être entre 0 et 5 étoiles"));
+            }
+
+            Rating rating = ratingService.createRating(
+                ratingRequest.getUserId(), 
+                ratingRequest.getRecipeId(), 
+                ratingRequest.getStars(), 
+                ratingRequest.getComment()
+            );
+            return ResponseEntity.ok(rating);
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest().body(createErrorResponse(e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.internalServerError().body(createErrorResponse("Erreur interne du serveur"));
+        }
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<?> updateRating(@PathVariable Long id, @RequestBody RatingRequest ratingRequest) {
+        try {
+            // Validation
+            if (ratingRequest.getStars() == null || ratingRequest.getStars() < 0 || ratingRequest.getStars() > 5) {
+                return ResponseEntity.badRequest().body(createErrorResponse("La note doit être entre 0 et 5 étoiles"));
+            }
+
+            Rating rating = ratingService.updateRating(id, ratingRequest.getStars(), ratingRequest.getComment());
+            return ResponseEntity.ok(rating);
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest().body(createErrorResponse(e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.internalServerError().body(createErrorResponse("Erreur interne du serveur"));
+        }
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<?> deleteRating(@PathVariable Long id) {
+        try {
+            ratingService.deleteRating(id);
+            Map<String, String> response = new HashMap<>();
+            response.put("message", "Évaluation supprimée avec succès");
+            return ResponseEntity.ok(response);
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(createErrorResponse("Erreur lors de la suppression"));
+        }
+    }
+
+    private Map<String, String> createErrorResponse(String message) {
+        Map<String, String> response = new HashMap<>();
+        response.put("error", message);
+        return response;
+    }
+}

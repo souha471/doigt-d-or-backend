@@ -1,0 +1,111 @@
+package com.example.doigtdor.service;
+
+import com.example.doigtdor.entity.Review;
+import com.example.doigtdor.entity.User;
+import com.example.doigtdor.entity.Recipe;
+import com.example.doigtdor.entity.Order;
+import com.example.doigtdor.repositorie.ReviewRepository;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import java.util.List;
+import java.util.Optional;
+
+@Service
+public class ReviewService {
+
+    @Autowired
+    private ReviewRepository reviewRepository;
+
+    @Autowired
+    private UserService userService;
+
+    @Autowired
+    private RecipeService recipeService;
+
+    @Autowired
+    private OrderService orderService;
+
+    public List<Review> getReviewsByRecipe(Long recipeId) {
+        return reviewRepository.findByRecipeId(recipeId);
+    }
+
+    public List<Review> getReviewsByUser(Long userId) {
+        return reviewRepository.findByUserId(userId);
+    }
+
+    public Review createReview(Long userId, Long recipeId, Long orderId, Review review) {
+        // Vérifier si l'utilisateur existe
+        User user = userService.getUserById(userId)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+
+        // Vérifier si la recette existe
+        Recipe recipe = recipeService.getRecipeById(recipeId)
+                .orElseThrow(() -> new RuntimeException("Recipe not found"));
+
+        // Vérifier si la commande existe
+        Order order = orderService.getOrderById(orderId)
+                .orElseThrow(() -> new RuntimeException("Order not found"));
+
+        // Vérifier si l'utilisateur a déjà noté cette recette pour cette commande
+        if (reviewRepository.existsByUserIdAndRecipeIdAndOrderId(userId, recipeId, orderId)) {
+            throw new RuntimeException("You have already reviewed this recipe for this order");
+        }
+
+        // Vérifier que la note est entre 0 et 5
+        if (review.getRating() < 0 || review.getRating() > 5) {
+            throw new RuntimeException("Rating must be between 0 and 5");
+        }
+
+        review.setUser(user);
+        review.setRecipe(recipe);
+        review.setOrder(order);
+
+        return reviewRepository.save(review);
+    }
+
+    public Review updateReview(Long reviewId, Review reviewDetails) {
+        Review review = reviewRepository.findById(reviewId)
+                .orElseThrow(() -> new RuntimeException("Review not found"));
+
+        if (reviewDetails.getRating() != null) {
+            if (reviewDetails.getRating() < 0 || reviewDetails.getRating() > 5) {
+                throw new RuntimeException("Rating must be between 0 and 5");
+            }
+            review.setRating(reviewDetails.getRating());
+        }
+
+        if (reviewDetails.getComment() != null) {
+            review.setComment(reviewDetails.getComment());
+        }
+
+        return reviewRepository.save(review);
+    }
+
+    public void deleteReview(Long reviewId) {
+        reviewRepository.deleteById(reviewId);
+    }
+
+    public Optional<Review> getReviewById(Long reviewId) {
+        return reviewRepository.findById(reviewId);
+    }
+
+    public Double getAverageRatingForRecipe(Long recipeId) {
+        List<Review> reviews = reviewRepository.findByRecipeId(recipeId);
+        if (reviews.isEmpty()) {
+            return 0.0;
+        }
+        return reviews.stream()
+                .mapToInt(Review::getRating) // Utilise getRating() ici
+                .average()
+                .orElse(0.0);
+    }
+
+    public Integer getReviewCountForRecipe(Long recipeId) {
+        return reviewRepository.findByRecipeId(recipeId).size();
+    }
+
+    // Méthode pour les statistiques admin
+    public Long getTotalReviewCount() {
+        return reviewRepository.count();
+    }
+}
